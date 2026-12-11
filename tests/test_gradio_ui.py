@@ -377,3 +377,45 @@ class TestPullMessagesFromStep:
         step = UnsupportedStep()
         with pytest.raises(ValueError, match="Unsupported step type"):
             list(pull_messages_from_step(step))
+
+
+class TestGradioUIStreamResponse:
+    def test_stream_response_keeps_streamed_plan_and_model_output(self):
+        """With stream_outputs=True, the temporary streaming message is replaced by the
+        finalized step, so the plan and the model output must stay in the chat history."""
+        agent = Mock()
+        agent.name = "test agent"
+        agent.stream_outputs = True
+        planning_step = PlanningStep(
+            model_input_messages=[],
+            model_output_message=Mock(),
+            plan="1. Look up the answer",
+            timing=Timing(start_time=1.0, end_time=2.0),
+        )
+        action_step = ActionStep(
+            step_number=1,
+            timing=Timing(start_time=2.0, end_time=3.0),
+            model_output="Thought: I know the answer.",
+        )
+        agent.run.return_value = iter(
+            [
+                ChatMessageStreamDelta(content="1. Look up"),
+                ChatMessageStreamDelta(content=" the answer"),
+                planning_step,
+                ChatMessageStreamDelta(content="Thought: I know the answer."),
+                action_step,
+                FinalAnswerStep(output="42"),
+            ]
+        )
+        ui = GradioUI(agent=agent)
+
+        *_, final_messages = ui._stream_response("What is the answer?", [])
+
+        contents = [message.content for message in final_messages]
+        assert "**Planning step**" in contents
+        assert "1. Look up the answer" in contents
+        assert "**Step 1**" in contents
+        assert "Thought: I know the answer." in contents
+        # The temporary streaming message is gone: the plan and the thought each appear once.
+        assert contents.count("1. Look up the answer") == 1
+        assert contents.count("Thought: I know the answer.") == 1

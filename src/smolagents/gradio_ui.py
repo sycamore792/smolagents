@@ -394,10 +394,9 @@ class GradioUI:
                     all_messages.pop(streaming_msg_idx)
                     streaming_msg_idx = None
 
-                for msg in pull_messages_from_step(
-                    event,
-                    skip_model_outputs=getattr(self.agent, "stream_outputs", False),
-                ):
+                # The streamed text was removed above, so render the step in full: skipping
+                # model outputs here would drop the plan and the model's reasoning from the chat.
+                for msg in pull_messages_from_step(event, skip_model_outputs=False):
                     all_messages.append(
                         gr.ChatMessage(
                             role=msg.role,
